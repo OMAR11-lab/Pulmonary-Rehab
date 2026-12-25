@@ -2,7 +2,12 @@
 -- allow local poster asset paths in rehab_library_items.media_url,
 -- and replace the exercise library with the 16 uploaded condition-specific exercise posters.
 
--- 1. Convert patients.diagnosis from single-value enum to validated free text
+-- 1. Drop RLS policies that reference patients.diagnosis before altering column type
+drop policy if exists "patients_clinician_insert_own" on public.patients;
+drop policy if exists "patients_update_scoped" on public.patients;
+drop policy if exists "assessments_insert_assigned" on public.clinical_assessments;
+
+-- 2. Convert patients.diagnosis from single-value enum to validated free text
 alter table public.patients
   alter column diagnosis drop default,
   alter column diagnosis type text using case
@@ -19,7 +24,6 @@ alter table public.patients drop constraint if exists patients_diagnosis_non_emp
 alter table public.patients
   add constraint patients_diagnosis_non_empty check (char_length(trim(diagnosis)) > 0);
 
-drop policy if exists "patients_clinician_insert_own" on public.patients;
 create policy "patients_clinician_insert_own" on public.patients
 for insert to authenticated
 with check (
@@ -32,7 +36,6 @@ with check (
   )
 );
 
-drop policy if exists "patients_update_scoped" on public.patients;
 create policy "patients_update_scoped" on public.patients
 for update to authenticated
 using (public.is_active_admin() or (public.is_active_pulmonologist() and assigned_clinician_id = auth.uid()))
@@ -45,7 +48,6 @@ with check (
   )
 );
 
-drop policy if exists "assessments_insert_assigned" on public.clinical_assessments;
 create policy "assessments_insert_assigned" on public.clinical_assessments
 for insert to authenticated with check (
   public.is_active_admin()
