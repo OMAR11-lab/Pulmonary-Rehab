@@ -16,7 +16,7 @@ export interface PatientSummary {
   date_of_birth: string | null
   sex: string | null
   phone: string | null
-  diagnosis: 'bronchial_asthma'
+  diagnosis: string
   assigned_clinician_id: string
   status: 'active' | 'inactive' | 'completed'
   created_at: string

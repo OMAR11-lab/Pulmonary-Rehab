@@ -4,10 +4,11 @@ import { Activity, ArrowUpRight, CalendarDays, Check, Copy, Link2, Phone, Search
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { formatPhoneForDisplay, normalizePhoneToE164 } from '../lib/phone'
+import { DIAGNOSIS_PRESETS, formatDiagnosisLabel } from '../lib/exerciseCatalogue'
 
 type Patient = {
   id: string; patient_user_id?: string | null; full_name: string; date_of_birth: string | null; sex: string | null; phone: string | null; email: string | null
-  residence: string | null; occupation: string | null; chief_complaint: string | null; diagnosis: 'bronchial_asthma'
+  residence: string | null; occupation: string | null; chief_complaint: string | null; diagnosis: string
   status: 'active' | 'inactive' | 'completed'; assigned_clinician_id: string; created_at: string
 }
 
@@ -21,7 +22,17 @@ type PatientInvitation = {
   created_at: string
 }
 
-const initialForm = { full_name: '', date_of_birth: '', sex: '', phone: '', email: '', residence: '', occupation: '', chief_complaint: '' }
+const initialForm = {
+  full_name: '',
+  date_of_birth: '',
+  sex: '',
+  phone: '',
+  email: '',
+  residence: '',
+  occupation: '',
+  diagnosis: '',
+  chief_complaint: '',
+}
 
 function readCachedInvitations(storageKey: string): PatientInvitation[] {
   try {
@@ -132,7 +143,12 @@ export function PatientsPage() {
   }, [invitations])
 
   const filtered = useMemo(
-    () => patients.filter(p => `${p.full_name} ${p.phone ?? ''} ${p.email ?? ''}`.toLowerCase().includes(query.toLowerCase())),
+    () =>
+      patients.filter(p =>
+        `${p.full_name} ${p.phone ?? ''} ${p.email ?? ''} ${formatDiagnosisLabel(p.diagnosis)}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+      ),
     [patients, query],
   )
 
@@ -199,13 +215,15 @@ export function PatientsPage() {
     event.preventDefault()
     if (!supabase || !user) return
     setSaving(true); setError(''); setNotice('')
-    if (!form.date_of_birth) { setError('Date of birth is required to confirm the thesis age criterion (18 years or older).'); setSaving(false); return }
+    if (!form.date_of_birth) { setError('Date of birth is required to confirm adult patient age (18 years or older).'); setSaving(false); return }
     const birthDate = new Date(`${form.date_of_birth}T00:00:00`)
     const today = new Date()
     let age = today.getFullYear() - birthDate.getFullYear()
     const monthDelta = today.getMonth() - birthDate.getMonth()
     if (monthDelta < 0 || (monthDelta === 0 && today.getDate() < birthDate.getDate())) age -= 1
-    if (age < 18) { setError('This first release is restricted to adults aged 18 years or older, following the supplied thesis.'); setSaving(false); return }
+    if (age < 18) { setError('Patient must be 18 years or older.'); setSaving(false); return }
+    const diagnosis = form.diagnosis.trim()
+    if (!diagnosis) { setError('Please enter the patient diagnosis.'); setSaving(false); return }
     const rawPhone = form.phone.trim()
     const normalizedPhone = rawPhone ? normalizePhoneToE164(rawPhone) : null
     if (rawPhone && !normalizedPhone) {
@@ -217,7 +235,7 @@ export function PatientsPage() {
       full_name: form.full_name.trim(), date_of_birth: form.date_of_birth || null, sex: form.sex || null,
       phone: normalizedPhone, email: form.email.trim().toLowerCase() || null,
       residence: form.residence.trim() || null, occupation: form.occupation.trim() || null,
-      chief_complaint: form.chief_complaint.trim() || null, diagnosis: 'bronchial_asthma',
+      chief_complaint: form.chief_complaint.trim() || null, diagnosis,
       assigned_clinician_id: user.id, created_by: user.id,
     }
     const updatePayload = Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'created_by'))
@@ -225,21 +243,21 @@ export function PatientsPage() {
       ? await supabase.from('patients').update(updatePayload).eq('id', editingId)
       : await supabase.from('patients').insert(payload)
     if (saveResult.error) setError(saveResult.error.message)
-    else { setNotice(editingId ? 'Patient record updated.' : 'Asthma patient record created. Complete the baseline assessment next.'); setShowForm(false); setForm(initialForm); setEditingId(null); await loadPatients() }
+    else { setNotice(editingId ? 'Patient record updated.' : 'Patient record created. Complete the baseline assessment next.'); setShowForm(false); setForm(initialForm); setEditingId(null); await loadPatients() }
     setSaving(false)
   }
 
   return <div className="content-page">
-    <div className="page-intro-row"><div><h2>My asthma patients</h2><p>Patient records assigned to your clinical account.</p></div><button className="primary-button" onClick={() => { setEditingId(null); setForm(initialForm); setShowForm(true) }}><UserPlus size={17} /> Add patient</button></div>
+    <div className="page-intro-row"><div><h2>My patients</h2><p>Patient records assigned to your clinical account.</p></div><button className="primary-button" onClick={() => { setEditingId(null); setForm(initialForm); setError(''); setShowForm(true) }}><UserPlus size={17} /> Add patient</button></div>
     {notice && !selected && <div className="success-banner">{notice}</div>}{error && !selected && <div className="form-error page-error">{error}</div>}
-    <div className="toolbar"><div className="search-box"><Search size={17} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search patients by name, phone or email" /></div><span className="result-count"><Users size={16} /> {filtered.length} patients</span></div>
+    <div className="toolbar"><div className="search-box"><Search size={17} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search patients by name, diagnosis, phone or email" /></div><span className="result-count"><Users size={16} /> {filtered.length} patients</span></div>
     <div className="table-card"><div className="table-scroll"><table><thead><tr><th>PATIENT</th><th>CONTACT</th><th>ACTIVATION LINK</th><th>RECORD STATUS</th><th>REGISTERED</th><th></th></tr></thead><tbody>
-      {loading ? <tr><td colSpan={6} className="table-empty">Loading patient records…</td></tr> : filtered.length === 0 ? <tr><td colSpan={6} className="table-empty">No patients found. Add your first bronchial asthma patient to begin.</td></tr> : filtered.map(patient => {
+      {loading ? <tr><td colSpan={6} className="table-empty">Loading patient records…</td></tr> : filtered.length === 0 ? <tr><td colSpan={6} className="table-empty">No patients found. Add your first patient to begin.</td></tr> : filtered.map(patient => {
         const patientInvites = invitationsByPatient.get(patient.id) ?? []
         const latestInvite = patientInvites[0]
         const latestState = latestInvite ? getInvitationStatus(latestInvite) : null
         return <tr key={patient.id} className="clickable-row" onClick={() => openPatient(patient)}>
-          <td><div className="user-cell"><div className="avatar table-avatar">{patient.full_name.slice(0, 1).toUpperCase()}</div><div><strong>{patient.full_name}</strong><span>{patient.sex ? patient.sex.replace('_', ' ') : 'Sex not recorded'} · Bronchial asthma</span></div></div></td>
+          <td><div className="user-cell"><div className="avatar table-avatar">{patient.full_name.slice(0, 1).toUpperCase()}</div><div><strong>{patient.full_name}</strong><span>{patient.sex ? patient.sex.replace('_', ' ') : 'Sex not recorded'} · {formatDiagnosisLabel(patient.diagnosis)}</span></div></div></td>
           <td>{formatPhoneForDisplay(patient.phone) || patient.email || '—'}</td>
           <td>
             {patient.patient_user_id ? <span className="status-pill active">Account linked</span>
@@ -259,8 +277,8 @@ export function PatientsPage() {
         </tr>
       })}
     </tbody></table></div></div>
-    {showForm && <div className="modal-backdrop" onClick={() => { setShowForm(false); setEditingId(null) }}><section className="modal-card wide-modal" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="form-kicker">NEW CLINICAL RECORD</span><h3>{editingId ? 'Edit asthma patient' : 'Register asthma patient'}</h3></div><button className="icon-button" onClick={() => { setShowForm(false); setEditingId(null) }} aria-label="Close"><X size={18} /></button></div><form onSubmit={createPatient} className="modal-form patient-form"><div className="form-section-label">Personal data</div><label>Full name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} placeholder="Patient full name" /></label><label>Date of birth<input type="date" required value={form.date_of_birth} onChange={e => setForm({ ...form, date_of_birth: e.target.value })} /></label><label>Gender<select value={form.sex} onChange={e => setForm({ ...form, sex: e.target.value })}><option value="">Not recorded</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="not_recorded">Prefer not to say</option></select></label><label>Contact number<input type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="01012345678" /></label><label>Email address<input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Optional" /></label><label>Residence<input value={form.residence} onChange={e => setForm({ ...form, residence: e.target.value })} placeholder="Residence" /></label><label>Occupation<input value={form.occupation} onChange={e => setForm({ ...form, occupation: e.target.value })} placeholder="Occupation" /></label><label className="span-two">Chief complaint<textarea rows={3} value={form.chief_complaint} onChange={e => setForm({ ...form, chief_complaint: e.target.value })} placeholder="Document the patient's presenting complaint" /></label><div className="fixed-diagnosis"><Activity size={17} /><div><strong>Diagnosis: Bronchial asthma</strong><span>This first release accepts bronchial asthma patients only.</span></div></div>{error && <div className="form-error span-two">{error}</div>}<div className="modal-actions span-two"><button type="button" className="secondary-button" onClick={() => { setShowForm(false); setEditingId(null) }}>Cancel</button><button className="primary-button" disabled={saving}>{saving ? 'Saving record…' : editingId ? 'Save changes' : 'Create patient record'}</button></div></form></section></div>}
-    {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}><section className="modal-card wide-modal" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="form-kicker">PATIENT RECORD</span><h3>{selected.full_name}</h3></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button></div><div className="detail-badges"><span className="role-tag">Bronchial asthma</span><span className={`status-pill ${selected.status}`}>{selected.status}</span></div><div className="patient-detail-grid"><div><span>Date of birth</span><strong>{selected.date_of_birth || 'Not recorded'}</strong></div><div><span>Gender</span><strong>{selected.sex || 'Not recorded'}</strong></div><div><span>Contact</span><strong><Phone size={14} /> {formatPhoneForDisplay(selected.phone) || selected.email || 'Not recorded'}</strong></div><div><span>Registered</span><strong><CalendarDays size={14} /> {new Date(selected.created_at).toLocaleDateString()}</strong></div><div className="detail-wide"><span>Residence</span><strong>{selected.residence || 'Not recorded'}</strong></div><div className="detail-wide"><span>Occupation</span><strong>{selected.occupation || 'Not recorded'}</strong></div><div className="detail-wide"><span>Chief complaint</span><strong>{selected.chief_complaint || 'Not recorded'}</strong></div></div><div className="fixed-diagnosis"><Activity size={17} /><div><strong>Next step: baseline assessment</strong><span>mMRC, ACT, 6MWT, spirometry, BMI and HADS are captured in the clinical assessment module.</span></div></div>
+    {showForm && <div className="modal-backdrop" onClick={() => { setShowForm(false); setEditingId(null) }}><section className="modal-card wide-modal" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="form-kicker">{editingId ? 'EDIT CLINICAL RECORD' : 'NEW CLINICAL RECORD'}</span><h3>{editingId ? 'Edit patient record' : 'Register patient'}</h3></div><button className="icon-button" onClick={() => { setShowForm(false); setEditingId(null) }} aria-label="Close"><X size={18} /></button></div><form onSubmit={createPatient} className="modal-form patient-form"><div className="form-section-label">Personal & clinical data</div><label>Full name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} placeholder="Patient full name" /></label><label>Date of birth<input type="date" required value={form.date_of_birth} onChange={e => setForm({ ...form, date_of_birth: e.target.value })} /></label><label>Gender<select value={form.sex} onChange={e => setForm({ ...form, sex: e.target.value })}><option value="">Not recorded</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="not_recorded">Prefer not to say</option></select></label><label>Contact number<input type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="01012345678" /></label><label>Email address<input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Optional" /></label><label>Residence<input value={form.residence} onChange={e => setForm({ ...form, residence: e.target.value })} placeholder="Residence" /></label><label>Occupation<input value={form.occupation} onChange={e => setForm({ ...form, occupation: e.target.value })} placeholder="Occupation" /></label><label className="span-two">Diagnosis<input required list="diagnosis-presets" value={form.diagnosis} onChange={e => setForm({ ...form, diagnosis: e.target.value })} placeholder="Enter or select diagnosis (e.g. Bronchial asthma, COPD, ILD, PH, Bronchiectasis)" /><datalist id="diagnosis-presets">{DIAGNOSIS_PRESETS.map(preset => <option key={preset} value={preset} />)}</datalist><div className="diagnosis-presets">{DIAGNOSIS_PRESETS.map(preset => <button key={preset} type="button" className={`preset-chip ${form.diagnosis.toLowerCase() === preset.toLowerCase() ? 'selected' : ''}`} onClick={() => setForm({ ...form, diagnosis: preset })}>{preset}</button>)}</div></label><label className="span-two">Chief complaint<textarea rows={3} value={form.chief_complaint} onChange={e => setForm({ ...form, chief_complaint: e.target.value })} placeholder="Document the patient's presenting complaint" /></label>{error && <div className="form-error span-two">{error}</div>}<div className="modal-actions span-two"><button type="button" className="secondary-button" onClick={() => { setShowForm(false); setEditingId(null) }}>Cancel</button><button className="primary-button" disabled={saving}>{saving ? 'Saving record…' : editingId ? 'Save changes' : 'Create patient record'}</button></div></form></section></div>}
+    {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}><section className="modal-card wide-modal" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="form-kicker">PATIENT RECORD</span><h3>{selected.full_name}</h3></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button></div><div className="detail-badges"><span className="role-tag">{formatDiagnosisLabel(selected.diagnosis)}</span><span className={`status-pill ${selected.status}`}>{selected.status}</span></div><div className="patient-detail-grid"><div><span>Date of birth</span><strong>{selected.date_of_birth || 'Not recorded'}</strong></div><div><span>Gender</span><strong>{selected.sex || 'Not recorded'}</strong></div><div><span>Contact</span><strong><Phone size={14} /> {formatPhoneForDisplay(selected.phone) || selected.email || 'Not recorded'}</strong></div><div><span>Registered</span><strong><CalendarDays size={14} /> {new Date(selected.created_at).toLocaleDateString()}</strong></div><div className="detail-wide"><span>Diagnosis</span><strong>{formatDiagnosisLabel(selected.diagnosis)}</strong></div><div className="detail-wide"><span>Residence</span><strong>{selected.residence || 'Not recorded'}</strong></div><div className="detail-wide"><span>Occupation</span><strong>{selected.occupation || 'Not recorded'}</strong></div><div className="detail-wide"><span>Chief complaint</span><strong>{selected.chief_complaint || 'Not recorded'}</strong></div></div><div className="fixed-diagnosis"><Activity size={17} /><div><strong>Next step: baseline assessment</strong><span>mMRC, ACT, 6MWT, spirometry, ISWT, BMI, HADS and EQ-5D-5L are captured in the clinical assessment module.</span></div></div>
       {selected.patient_user_id ? <div className="invitation-panel"><div><strong>Patient account linked</strong><span>This patient record is already connected to a patient login.</span></div></div>
         : !selected.phone ? <div className="invitation-panel"><div><strong>Patient account activation</strong><span>Add a phone number (e.g. 01012345678) to generate an activation link.</span></div></div>
         : <div className="invitation-panel">
@@ -290,6 +308,6 @@ export function PatientsPage() {
             })}
           </div>}
         </div>}
-      <div className="modal-actions"><button className="secondary-button" onClick={() => { setEditingId(selected.id); setForm({ full_name: selected.full_name, date_of_birth: selected.date_of_birth || '', sex: selected.sex || '', phone: formatPhoneForDisplay(selected.phone), email: selected.email || '', residence: selected.residence || '', occupation: selected.occupation || '', chief_complaint: selected.chief_complaint || '' }); setSelected(null); setShowForm(true) }}>Edit record</button><button className="primary-button" onClick={() => setSelected(null)}>Close record</button></div></section></div>}
+      <div className="modal-actions"><button className="secondary-button" onClick={() => { setEditingId(selected.id); setForm({ full_name: selected.full_name, date_of_birth: selected.date_of_birth || '', sex: selected.sex || '', phone: formatPhoneForDisplay(selected.phone), email: selected.email || '', residence: selected.residence || '', occupation: selected.occupation || '', diagnosis: formatDiagnosisLabel(selected.diagnosis), chief_complaint: selected.chief_complaint || '' }); setSelected(null); setShowForm(true) }}>Edit record</button><button className="primary-button" onClick={() => setSelected(null)}>Close record</button></div></section></div>}
   </div>
 }
