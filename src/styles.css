@@ -1551,7 +1551,7 @@ td {
 
 .assessment-metrics {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
   gap: 12px;
   margin-top: 16px;
   padding-top: 14px;
@@ -1573,6 +1573,42 @@ td {
 .assessment-metrics strong {
   font-size: 16px;
   color: var(--ink);
+}
+
+.assessment-detail-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.assessment-detail-section h4 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--teal);
+  margin: 0 0 10px;
+}
+
+.check-inline-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px !important;
+  align-self: end;
+  min-height: 42px;
+  padding: 0 4px;
+}
+
+.check-inline-label input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--teal);
+}
+
+.inline-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .empty-state {
