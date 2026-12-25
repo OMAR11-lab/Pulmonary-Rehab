@@ -40,10 +40,23 @@ Deno.serve(async req => {
     const token = hex(tokenBytes)
     const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))))
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-    const { error: insertError } = await admin.from('patient_invitations').insert({ patient_id: patientId, phone: patient.phone, token_hash: hash, expires_at: expiresAt, created_by: user.id })
-    if (insertError) return json({ error: `Could not save the invitation: ${insertError.message}` }, 500)
     const activationUrl = `${appUrl.replace(/\/$/, '')}/patient-activate?token=${encodeURIComponent(token)}`
-    return json({ activation_url: activationUrl, expires_at: expiresAt, phone: patient.phone })
+    let { data: inserted, error: insertError } = await admin
+      .from('patient_invitations')
+      .insert({ patient_id: patientId, phone: patient.phone, token_hash: hash, activation_url: activationUrl, expires_at: expiresAt, created_by: user.id })
+      .select('id, created_at')
+      .single()
+    if (insertError?.message?.includes('activation_url')) {
+      const fallback = await admin
+        .from('patient_invitations')
+        .insert({ patient_id: patientId, phone: patient.phone, token_hash: hash, expires_at: expiresAt, created_by: user.id })
+        .select('id, created_at')
+        .single()
+      inserted = fallback.data
+      insertError = fallback.error
+    }
+    if (insertError) return json({ error: `Could not save the invitation: ${insertError.message}` }, 500)
+    return json({ id: inserted?.id ?? null, patient_id: patientId, activation_url: activationUrl, expires_at: expiresAt, phone: patient.phone, created_at: inserted?.created_at ?? new Date().toISOString() })
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Unexpected error while creating the invitation.' }, 500)
   }

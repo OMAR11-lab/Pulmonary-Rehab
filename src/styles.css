@@ -2200,17 +2200,32 @@ td {
 
 .invitation-panel {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   border: 1px solid #d5e7df;
   background: #f5faf7;
   border-radius: 12px;
-  padding: 15px;
+  padding: 16px;
   margin: 14px 0;
 }
 
-.invitation-panel > div {
+.invitation-panel > div:not(.invitation-header):not(.invitation-list) {
   display: grid;
   gap: 4px;
+}
+
+.invitation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.invitation-header > div {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 220px;
 }
 
 .invitation-panel strong {
@@ -2234,6 +2249,78 @@ td {
   color: var(--ink);
   font-size: 13px;
   background: #ffffff;
+}
+
+.invitation-list {
+  display: grid;
+  gap: 10px;
+}
+
+.invitation-item {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 13px;
+  display: grid;
+  gap: 9px;
+}
+
+.invitation-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.invitation-item-meta span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.invitation-url-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.invitation-url-row input {
+  flex: 1;
+}
+
+.invitation-url-row .primary-button {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.table-link-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-link-button {
+  border: 1px solid #cfe0da;
+  background: #ffffff;
+  color: var(--teal);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.table-link-button:hover {
+  background: #edf6f1;
+  border-color: var(--teal);
 }
 
 /* Phase 7 — follow-up worklist and notifications */
