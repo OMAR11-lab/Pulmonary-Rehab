@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { LockKeyhole, Phone, Wind } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { normalizePhoneToE164 } from '../lib/phone'
 
 export function PatientActivationPage() {
   const navigate = useNavigate()
@@ -26,8 +27,10 @@ export function PatientActivationPage() {
     if (!token) { setError('رابط التفعيل غير مكتمل. اطلب من العيادة إنشاء رابط جديد.'); return }
     if (password.length < 10) { setError('يجب ألا تقل كلمة المرور عن 10 أحرف.'); return }
     if (password !== confirm) { setError('كلمتا المرور غير متطابقتين.'); return }
+    const normalizedPhone = normalizePhoneToE164(phone)
+    if (!normalizedPhone) { setError('يرجى إدخال رقم هاتف صحيح (مثل 01012345678).'); return }
     setBusy(true)
-    const { data, error: activationError } = await supabase.functions.invoke('activate-patient-account', { body: { token, phone: phone.trim(), password } })
+    const { data, error: activationError } = await supabase.functions.invoke('activate-patient-account', { body: { token, phone: normalizedPhone, password } })
     if (activationError || data?.error) {
       let detail = data?.error || activationError?.message || 'تعذر تفعيل الحساب.'
       try {
@@ -39,7 +42,7 @@ export function PatientActivationPage() {
       } catch { /* retain the readable function error */ }
       setError(detail); setBusy(false); return
     }
-    const { error: signInError } = await supabase.auth.signInWithPassword({ phone: phone.trim(), password })
+    const { error: signInError } = await supabase.auth.signInWithPassword({ phone: normalizedPhone, password })
     if (signInError) {
       setNotice('تم إنشاء الحساب. يمكنك الآن تسجيل الدخول من بوابة المريض باستخدام رقم الهاتف وكلمة المرور.')
       setBusy(false); return
@@ -60,7 +63,7 @@ export function PatientActivationPage() {
       {error && <div className="form-error" role="alert">{error}</div>}
       <form className="login-form" onSubmit={activate}>
         <label>رقم الهاتف المسجل لدى الطبيب</label>
-        <div className="input-wrap"><Phone size={16}/><input required type="tel" dir="ltr" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+20…" autoComplete="tel"/></div>
+        <div className="input-wrap"><Phone size={16}/><input required type="tel" dir="ltr" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="01012345678" autoComplete="tel"/></div>
         <label>إنشاء كلمة مرور</label>
         <div className="input-wrap"><LockKeyhole size={16}/><input required type="password" minLength={10} value={password} onChange={e=>setPassword(e.target.value)} placeholder="10 أحرف على الأقل" autoComplete="new-password"/></div>
         <label>تأكيد كلمة المرور</label>

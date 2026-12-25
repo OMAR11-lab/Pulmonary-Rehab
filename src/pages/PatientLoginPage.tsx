@@ -4,6 +4,7 @@ import { Navigate, Link, useNavigate } from 'react-router-dom'
 import { LockKeyhole, Phone, Wind } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { normalizePhoneToE164 } from '../lib/phone'
 
 export function PatientLoginPage() {
   const { user, profile, loading } = useAuth()
@@ -20,8 +21,10 @@ export function PatientLoginPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) { setError('الخدمة غير متاحة حالياً. يرجى المحاولة لاحقاً.'); return }
+    const normalizedPhone = normalizePhoneToE164(phone)
+    if (!normalizedPhone) { setError('يرجى إدخال رقم هاتف صحيح (مثل 01012345678).'); return }
     setBusy(true); setError('')
-    const { error: signInError } = await supabase.auth.signInWithPassword({ phone: phone.trim(), password })
+    const { error: signInError } = await supabase.auth.signInWithPassword({ phone: normalizedPhone, password })
     if (signInError) setError('تعذر تسجيل الدخول. تأكد من رقم الهاتف وكلمة المرور، أو تواصل مع العيادة.')
     else navigate('/patient-portal', { replace: true })
     setBusy(false)
@@ -36,7 +39,7 @@ export function PatientLoginPage() {
       {error && <div className="form-error" role="alert">{error}</div>}
       <form className="login-form" onSubmit={submit}>
         <label>رقم الهاتف المسجل</label>
-        <div className="input-wrap"><Phone size={17}/><input type="tel" dir="ltr" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+20…" required autoComplete="tel"/></div>
+        <div className="input-wrap"><Phone size={17}/><input type="tel" dir="ltr" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="01012345678" required autoComplete="tel"/></div>
         <label>كلمة المرور</label>
         <div className="input-wrap"><LockKeyhole size={17}/><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="أدخل كلمة المرور" required autoComplete="current-password"/></div>
         <button className="primary-button full" disabled={busy || !supabase}>{busy ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول'}</button>
